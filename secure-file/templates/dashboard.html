@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="csrf-token" content="{{ csrf_token() }}">
+    <title>SecureFileVault - Dashboard</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha1/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body data-bs-theme="light">
+    <nav class="navbar navbar-expand-lg navbar-dark bg-dark">
+        <div class="container">
+            <a class="navbar-brand" href="#">SecureFileVault</a>
+            <div class="ms-auto">
+                <button id="darkModeToggle" class="btn btn-outline-light me-2"><i class="fas fa-moon"></i></button>
+                <a href="{{ url_for('hash_tool') }}" class="btn btn-outline-info me-2">Hash Tool</a>
+                <a href="{{ url_for('analytics') }}" class="btn btn-outline-warning me-2">Analytics</a>
+                <a href="{{ url_for('audit_log') }}" class="btn btn-outline-secondary me-2">Audit Log</a>
+                <a href="{{ url_for('logout') }}" class="btn btn-outline-light">Logout</a>
+            </div>
+        </div>
+    </nav>
+
+    <div class="container mt-4">
+        <div class="card mb-4">
+            <div class="card-header bg-warning text-dark d-flex justify-content-between align-items-center">
+                <span>Notifications {% if unread_notifications_count %}<span class="badge bg-danger ms-2">{{ unread_notifications_count }}</span>{% endif %}</span>
+                <form method="POST" action="{{ url_for('mark_all_notifications_read') }}">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <button class="btn btn-sm btn-outline-dark" type="submit">Mark All Read</button>
+                </form>
+            </div>
+            <div class="card-body">
+                {% if notifications %}
+                    <ul class="list-group">
+                    {% for n in notifications %}
+                        <li class="list-group-item d-flex justify-content-between align-items-center">
+                            <span>{{ n.message }}</span>
+                            <div>
+                                <small class="text-muted me-2">{{ n.created_at.strftime('%Y-%m-%d %H:%M') }}</small>
+                                {% if not n.read_at %}
+                                <form method="POST" action="{{ url_for('mark_notification_read', notification_id=n.id) }}" class="d-inline">
+                                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                    <button class="btn btn-sm btn-outline-secondary" type="submit">Read</button>
+                                </form>
+                                {% endif %}
+                            </div>
+                        </li>
+                    {% endfor %}
+                    </ul>
+                {% else %}
+                    <div class="text-muted">No notifications yet.</div>
+                {% endif %}
+            </div>
+        </div>
+
+        <div class="row">
+            <div class="col-md-6">
+                <div class="card mb-4">
+                    <div class="card-header bg-success text-white">Upload New File</div>
+                    <div class="card-body">
+                        <div id="dropzone" class="dropzone">Drag & drop a file here or click to select</div>
+                        <input type="file" id="fileInput" style="display:none">
+                        <div class="mt-2">
+                            <label>Expiry (days):</label>
+                            <input type="number" id="expiryDays" class="form-control" placeholder="Optional (e.g., 7)">
+                        </div>
+                        <div id="uploadStatus" class="mt-2"></div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-6">
+                <div class="card mb-4">
+                    <div class="card-header bg-primary text-white">Search by Hash</div>
+                    <div class="card-body">
+                        <input type="text" id="hashSearch" class="form-control" placeholder="Enter SHA-256 hash (start)">
+                        <div id="searchResults" class="mt-2"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="card-header bg-info text-white">My Encrypted Files</div>
+            <div class="card-body">
+                <form method="POST" action="{{ url_for('bulk_action') }}" class="mb-3">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <div class="row g-2 align-items-center">
+                        <div class="col-md-4">
+                            <select name="action" class="form-select" required>
+                                <option value="">Bulk Action</option>
+                                <option value="delete">Delete Selected</option>
+                                <option value="set_expiry">Set Expiry (Days)</option>
+                                <option value="share">Share with User</option>
+                            </select>
+                        </div>
+                        <div class="col-md-3">
+                            <input type="number" name="expiry_days" class="form-control" min="0" placeholder="Expiry days (for set expiry)">
+                        </div>
+                        <div class="col-md-3">
+                            <input type="text" name="share_username" class="form-control" placeholder="Username (for share)">
+                            <select name="bulk_can_decrypt" class="form-select mt-1">
+                                <option value="1">Allow Decrypt</option>
+                                <option value="0">Preview Only</option>
+                            </select>
+                        </div>
+                        <div class="col-md-2">
+                            <button class="btn btn-dark" type="submit">Apply to Selected</button>
+                        </div>
+                    </div>
+                <table class="table" id="myFilesTable">
+                    <thead><tr><th><input type="checkbox" id="selectAllFiles"></th><th>Name</th><th>Hash</th><th>Expiry</th><th>Actions</th></tr></thead>
+                    <tbody>
+                        {% for f in my_files %}
+                        <tr>
+                            <td><input type="checkbox" class="file-select" name="file_ids" value="{{ f.id }}"></td>
+                            <td>{{ f.original_filename }}</td>
+                            <td class="hash-cell" data-hash="{{ f.file_hash }}">{{ f.file_hash[:16] }}...</td>
+                            <td>{% if f.expiry_date %}{{ f.expiry_date.strftime('%Y-%m-%d') }}{% else %}No Expiry{% endif %}</td>
+                            <td>
+                                <button class="btn btn-sm btn-outline-secondary verify-btn" data-id="{{ f.id }}" title="Verify file hash and signature integrity">Verify</button>
+                                <a href="{{ url_for('decrypt_file', file_id=f.id) }}" class="btn btn-sm btn-primary" title="Decrypt and download original file">Decrypt</a>
+                                <button class="btn btn-sm btn-outline-info preview-btn" data-id="{{ f.id }}" title="Preview file contents">Preview</button>
+                                <a href="{{ url_for('download_encrypted', file_id=f.id) }}" class="btn btn-sm btn-warning" title="Download encrypted vault file">Encrypted</a>
+                                <a href="{{ url_for('share_file', file_id=f.id) }}" class="btn btn-sm btn-success" title="Share with another registered user">Share</a>
+                                <a href="{{ url_for('file_versions', file_id=f.id) }}" class="btn btn-sm btn-outline-dark" title="View and restore file versions">Versions</a>
+                                <form method="POST" action="{{ url_for('delete_file', file_id=f.id) }}" class="d-inline" onsubmit="return confirm('Delete this file permanently?');">
+                                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                    <button type="submit" class="btn btn-sm btn-danger" title="Permanently delete this file">Delete</button>
+                                </form>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+                </form>
+            </div>
+        </div>
+
+        {% if shared_files %}
+        <div class="card mt-4">
+            <div class="card-header bg-secondary text-white">Shared With Me</div>
+            <div class="card-body">
+                <table class="table">
+                    <thead><tr><th>Name</th><th>Owner</th><th>Actions</th></tr></thead>
+                    <tbody>
+                        {% for s in shared_files %}
+                        <tr>
+                            <td>{{ s.file.original_filename }}</td>
+                            <td>{{ s.file.owner.username }}</td>
+                            <td>
+                                {% if s.can_decrypt %}
+                                <a href="{{ url_for('decrypt_file', file_id=s.file.id) }}" class="btn btn-sm btn-primary" title="Decrypt and download original file">Decrypt</a>
+                                <button class="btn btn-sm btn-outline-info preview-btn" data-id="{{ s.file.id }}" title="Preview file contents">Preview</button>
+                                {% else %}
+                                <button class="btn btn-sm btn-secondary" disabled title="Owner shared this file without decrypt permission">Decrypt</button>
+                                <button class="btn btn-sm btn-secondary" disabled title="Preview unavailable without decrypt permission">Preview</button>
+                                {% endif %}
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+        {% endif %}
+
+        {% if shared_by_me %}
+        <div class="card mt-4">
+            <div class="card-header bg-dark text-white">Shared By Me</div>
+            <div class="card-body">
+                <table class="table">
+                    <thead><tr><th>File</th><th>Shared To</th><th>Permission</th><th>Actions</th></tr></thead>
+                    <tbody>
+                        {% for s in shared_by_me %}
+                        <tr>
+                            <td>{{ s.file.original_filename }}</td>
+                            <td>{{ s.granted_user.username }}</td>
+                            <td>{% if s.can_decrypt %}Can Decrypt{% else %}Preview Only{% endif %}</td>
+                            <td>
+                                <form method="POST" action="{{ url_for('update_share', share_id=s.id) }}" class="d-inline">
+                                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                    <input type="hidden" name="can_decrypt" value="{% if s.can_decrypt %}0{% else %}1{% endif %}">
+                                    <button type="submit" class="btn btn-sm btn-outline-primary" title="Toggle decrypt permission">
+                                        {% if s.can_decrypt %}Set Preview Only{% else %}Allow Decrypt{% endif %}
+                                    </button>
+                                </form>
+                                <form method="POST" action="{{ url_for('revoke_share', share_id=s.id) }}" class="d-inline" onsubmit="return confirm('Revoke this share access?');">
+                                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                    <button type="submit" class="btn btn-sm btn-outline-danger" title="Remove recipient access">Revoke</button>
+                                </form>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+        {% endif %}
+
+        <div class="card mt-4">
+            <div class="card-header bg-primary text-white">Backup and Restore</div>
+            <div class="card-body">
+                <a href="{{ url_for('backup_download') }}" class="btn btn-outline-primary me-2">Download Backup</a>
+                <form method="POST" action="{{ url_for('backup_restore') }}" enctype="multipart/form-data" class="d-inline">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <input type="file" name="backup_file" accept=".zip" required>
+                    <button type="submit" class="btn btn-outline-danger">Restore Uploads</button>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- Preview Modal -->
+    <div class="modal fade" id="previewModal" tabindex="-1">
+        <div class="modal-dialog modal-lg">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title" id="previewTitle">File Preview</h5>
+                    <span id="binaryBadge" class="badge bg-warning text-dark ms-2" style="display:none;">Binary Preview</span>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="d-flex justify-content-end mb-2">
+                        <button id="copyPreviewBtn" type="button" class="btn btn-sm btn-outline-secondary">Copy</button>
+                    </div>
+                    <div id="previewMedia" class="mb-2"></div>
+                    <pre id="previewContent" style="white-space: pre-wrap;"></pre>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="{{ url_for('static', filename='script.js') }}"></script>
+    <script src="{{ url_for('static', filename='dark-mode.js') }}"></script>
+</body>
+</html>

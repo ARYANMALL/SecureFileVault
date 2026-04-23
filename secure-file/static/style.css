@@ -1,0 +1,90 @@
+body {
+    background: #f0f2f5;
+    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+}
+.auth-page {
+    min-height: 100vh;
+}
+.auth-shell {
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding-top: 2rem;
+    padding-bottom: 2rem;
+}
+.auth-shell > .row {
+    width: 100%;
+    margin-left: 0;
+    margin-right: 0;
+}
+.auth-shell [class*="col-"] {
+    max-width: 520px;
+}
+.auth-card {
+    width: 100%;
+    overflow: hidden;
+}
+.auth-card .card-header {
+    padding: 1rem 1.25rem;
+}
+.security-page {
+    min-height: 100vh;
+}
+.security-shell {
+    min-height: 100vh;
+    display: flex;
+    align-items: flex-start;
+    justify-content: center;
+    padding-top: 2rem;
+    padding-bottom: 2rem;
+}
+.security-card {
+    width: 100%;
+}
+.otp-secret {
+    font-family: Consolas, 'Courier New', monospace;
+    letter-spacing: 0.05em;
+}
+.dropzone {
+    border: 3px dashed #28a745;
+    border-radius: 20px;
+    padding: 40px;
+    text-align: center;
+    cursor: pointer;
+    background: #f8fff9;
+    transition: 0.3s;
+}
+.dropzone.drag-over {
+    background: #e9f7ef;
+    border-color: #155724;
+}
+.card {
+    border-radius: 15px;
+    box-shadow: 0 8px 20px rgba(0,0,0,0.1);
+}
+.btn {
+    border-radius: 30px;
+}
+.table thead th {
+    background-color: #1f2937 !important;
+    color: #f8fafc !important;
+}
+[data-bs-theme="dark"] body {
+    background: #1a1a2e;
+}
+[data-bs-theme="dark"] .card {
+    background: #16213e;
+    color: #eee;
+}
+[data-bs-theme="dark"] .table {
+    color: #ddd;
+}
+[data-bs-theme="dark"] .table thead th {
+    background-color: #0f172a !important;
+    color: #e2e8f0 !important;
+}
+[data-bs-theme="dark"] .auth-card .form-text,
+[data-bs-theme="dark"] .auth-card .small {
+    color: #c8d1e0;
+}
